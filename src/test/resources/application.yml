@@ -1,0 +1,19 @@
+geo:
+  primary:
+    url: ${wiremock.server.baseUrl}
+  fallback:
+    url: ${wiremock.server.baseUrl}
+
+resilience4j:
+  circuitbreaker:
+    instances:
+      geo-primary:
+        slidingWindowSize: 10
+        minimumNumberOfCalls: 5
+        failureRateThreshold: 50
+        waitDurationInOpenState: 1s
+      geo-fallback:
+        slidingWindowSize: 20
+        minimumNumberOfCalls: 10
+        failureRateThreshold: 50
+        waitDurationInOpenState: 1s
