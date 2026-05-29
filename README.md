@@ -179,3 +179,16 @@ Timing metrics (`@Timed`) are recorded for both `createCoupon` and `redeemCoupon
 Actuator endpoints available at `/actuator`: `health`, `info`, `metrics`, `prometheus`.
 
 Grafana is available at [http://localhost:3000](http://localhost:3000). Add `http://prometheus:9090` as a Prometheus data source to start building dashboards.
+---
+
+## Scalability notes
+
+The service is stateless, so horizontal scaling comes down to running multiple instances behind a load balancer. The main bottleneck under high load is the database, specifically the pessimistic lock on redemption.
+
+**Redemption throughput** is limited by how fast Postgres can process `SELECT FOR UPDATE` on a single row. For a coupon with thousands of concurrent redemption attempts this becomes a queue. In practice, coupons with very high `maxUse` limits and viral traffic are the worst case. If this becomes a problem, the lock scope could be narrowed (e.g. partitioned counters), but for most real-world coupon scenarios pessimistic locking on a single row is sufficient and keeps the implementation simple.
+
+**Geolocation** does not hit external APIs under load. Results are cached in-memory with Caffeine. The cache is local to each instance, so the first request per IP per instance goes to the external provider. This is acceptable given that free-tier rate limits are per-provider and two providers are configured.
+
+**Database connections** are managed by HikariCP (Spring Boot default). The pool size should be tuned based on the number of instances and expected concurrency. The default of 10 connections per instance is a reasonable starting point for moderate load.
+
+**What would change at serious scale:** a shared cache (Redis) for geolocation instead of per-instance Caffeine, read replicas for non-locking queries, and potentially moving the redemption counter to Redis with atomic `INCR` to avoid database locking entirely.
